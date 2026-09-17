@@ -29,6 +29,8 @@ px4_add_library(VehicleActuatorEffectiveness
 	ActuatorEffectivenessTailsitterVTOL.hpp
 	RpmControl.hpp
 	RpmControl.cpp
+	SwashPlateKinematics.cpp
+	SwashPlateKinematics.hpp
 )
 
 target_compile_options(VehicleActuatorEffectiveness PRIVATE ${MAX_CUSTOM_OPT_LEVEL})
@@ -42,3 +44,4 @@ target_link_libraries(VehicleActuatorEffectiveness
 
 px4_add_functional_gtest(SRC ActuatorEffectivenessHelicopterTest.cpp LINKLIBS VehicleActuatorEffectiveness)
 px4_add_functional_gtest(SRC ActuatorEffectivenessRotorsTest.cpp LINKLIBS VehicleActuatorEffectiveness)
+px4_add_unit_gtest(SRC SwashPlateKinematicsTest.cpp LINKLIBS VehicleActuatorEffectiveness)
