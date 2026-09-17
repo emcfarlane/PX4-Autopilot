@@ -34,6 +34,7 @@ parameters:
                 13: Rover (Mecanum)
                 14: Spacecraft 2D
                 15: Spacecraft 3D
+                16: Helicopter (Coaxial, dual swash plate)
             default: 0
 
         CA_METHOD:
@@ -488,6 +489,106 @@ parameters:
             min: 0
             max: 10
             default: 1.0
+        CA_SP1_ANG${i}:
+            description:
+                short: Angle for servo ${i} of the second swash plate
+                long: |
+                  The angle is measured clockwise (as seen from top), with 0 pointing forwards (X axis).
+                  Only used by the coaxial helicopter with two swash plates.
+            type: float
+            decimal: 0
+            increment: 10
+            unit: deg
+            num_instances: 3
+            min: 0
+            max: 360
+            default: [0, 120, 240]
+        CA_SP_IK_LA:
+            description:
+                short: Swash plate linkage, mast axis to servo shaft
+                long: |
+                  Horizontal distance from the mast axis to the servo shaft.
+
+                  The swash plate servo positions are calculated from the linkage lengths CA_SP_IK_L*
+                  which all need to be in the same unit. They describe a push rod that is hinged to the servo horn
+                  and connects to the swash plate with a ball joint. With the servo centered its horn is horizontal
+                  and points away from the mast.
+            type: float
+            decimal: 1
+            increment: 0.1
+            unit: mm
+            min: 0
+            max: 1000
+            default: 20
+        CA_SP_IK_LB:
+            description:
+                short: Swash plate linkage, swash plate centre to ball joint
+            type: float
+            decimal: 1
+            increment: 0.1
+            unit: mm
+            min: 0
+            max: 1000
+            default: 30
+        CA_SP_IK_LC:
+            description:
+                short: Swash plate linkage, servo horn length
+                long: |
+                  Distance from the servo shaft to the hinge of the push rod.
+            type: float
+            decimal: 1
+            increment: 0.1
+            unit: mm
+            min: 0
+            max: 1000
+            default: 16
+        CA_SP_IK_LD:
+            description:
+                short: Swash plate linkage, push rod length
+                long: |
+                  Distance from the hinge on the servo horn to the ball joint on the swash plate.
+            type: float
+            decimal: 1
+            increment: 0.1
+            unit: mm
+            min: 0
+            max: 1000
+            default: 33
+        CA_SP_IK_HMAX:
+            description:
+                short: Swash plate travel at full collective pitch
+                long: |
+                  Vertical travel of the swash plate from its neutral height for a collective pitch command of 1.
+                  Neutral is where the servo horns are horizontal. Same unit as the linkage lengths.
+            type: float
+            decimal: 1
+            increment: 0.1
+            unit: mm
+            min: 0
+            max: 1000
+            default: 6
+        CA_SP_IK_TMAX:
+            description:
+                short: Swash plate tilt at full cyclic pitch
+            type: float
+            decimal: 1
+            increment: 0.1
+            unit: deg
+            min: 0
+            max: 45
+            default: 10
+        CA_SP_IK_SMAX:
+            description:
+                short: Servo horn rotation at full servo output
+                long: |
+                  Angle the swash plate servo horns rotate from center when the servo output is at its maximum.
+            type: float
+            decimal: 1
+            increment: 0.1
+            unit: deg
+            min: 1
+            max: 90
+            default: 60
         CA_HELI_THR_C${i}:
             description:
                 short: Throttle curve at position ${i}
@@ -1309,3 +1410,45 @@ mixer:
                             function: 'axisz'
                           - name: 'CA_ROTOR${i}_CT'
                             label: "Thrust\nCoefficient"
+
+            16: # Helicopter (Coaxial, dual swash plate)
+                actuators:
+                  - actuator_type: 'motor'
+                    count: 2
+                    item_label_prefix: ['Clockwise Rotor', 'Counter-clockwise Rotor']
+                  - actuator_type: 'servo'
+                    group_label: 'Swash plate servos clockwise rotor'
+                    count: 3
+                    per_item_parameters:
+                        extra:
+                          - name: 'CA_SP0_ANG${i}'
+                            label: 'Angle'
+                          - name: 'CA_SV_CS${i}_TRIM'
+                            label: 'Trim'
+                  - actuator_type: 'servo'
+                    group_label: 'Swash plate servos counter-clockwise rotor'
+                    count: 3
+                    per_item_parameters:
+                        extra:
+                          - name: 'CA_SP1_ANG${i}'
+                            label: 'Angle'
+                          - name: 'CA_SV_CS${i}_TRIM'
+                            label: 'Trim'
+                            index_offset: 3
+                    parameters:
+                      - label: 'Linkage, mast axis to servo shaft'
+                        name: CA_SP_IK_LA
+                      - label: 'Linkage, swash plate centre to ball joint'
+                        name: CA_SP_IK_LB
+                      - label: 'Linkage, servo horn length'
+                        name: CA_SP_IK_LC
+                      - label: 'Linkage, push rod length'
+                        name: CA_SP_IK_LD
+                      - label: 'Swash plate travel at full collective pitch'
+                        name: CA_SP_IK_HMAX
+                      - label: 'Swash plate tilt at full cyclic pitch'
+                        name: CA_SP_IK_TMAX
+                      - label: 'Servo horn rotation at full output'
+                        name: CA_SP_IK_SMAX
+                      - label: 'Throttle spoolup time'
+                        name: COM_SPOOLUP_TIME

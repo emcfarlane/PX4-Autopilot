@@ -75,6 +75,9 @@ TEST_F(SwashPlateKinematicsTest, InvalidGeometry)
 	// Geometry never set
 	EXPECT_FALSE(kinematics.servoAngle(0.f, 0.f, servo_angle));
 	EXPECT_FLOAT_EQ(servo_angle, 0.f);
+	servo_angle = NAN;
+	EXPECT_FALSE(kinematics.servoAngle(.1f, 3.f, servo_angle));
+	EXPECT_FLOAT_EQ(servo_angle, 0.f);
 
 	EXPECT_FALSE(kinematics.setGeometry({20.f, 30.f, 16.f, 0.f}));
 	EXPECT_FALSE(kinematics.setGeometry({20.f, 30.f, 16.f, -33.f}));

@@ -52,6 +52,7 @@
 #include <ActuatorEffectivenessUUV.hpp>
 #include <ActuatorEffectivenessHelicopter.hpp>
 #include <ActuatorEffectivenessHelicopterCoaxial.hpp>
+#include <ActuatorEffectivenessHelicopterCoaxialDual.hpp>
 #include <ActuatorEffectivenessSpacecraft.hpp>
 
 #include "ActuatorGroupPreflightCheck.hpp"
@@ -180,6 +181,7 @@ private:
 		HELICOPTER_COAXIAL = 12,
 		ROVER_MECANUM = 13,
 		SPACECRAFT_2D = 14,
+		HELICOPTER_COAXIAL_DUAL = 16,
 	};
 
 	enum class FailureMode {

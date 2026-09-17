@@ -56,6 +56,12 @@ bool SwashPlateKinematics::setGeometry(const Geometry &geometry)
 
 bool SwashPlateKinematics::servoAngle(float tilt, float height, float &servo_angle) const
 {
+	if (!(_neutral_height > 0.f)) {
+		// No valid geometry set
+		servo_angle = 0.f;
+		return false;
+	}
+
 	// Vector from the servo shaft S to the ball joint J
 	const float x = _geometry.b * cosf(tilt) - _geometry.a;
 	const float z = _neutral_height + height + _geometry.b * sinf(tilt);
@@ -75,7 +81,7 @@ bool SwashPlateKinematics::servoAngle(float tilt, float height, float &servo_ang
 	const bool reachable = fabsf(cos_horn_to_joint) <= 1.f;
 
 	if (!PX4_ISFINITE(servo_angle)) {
-		// Invalid input or geometry not set, a NAN servo setpoint would be interpreted as disarmed
+		// Invalid input, a NAN servo setpoint would be interpreted as disarmed
 		servo_angle = 0.f;
 		return false;
 	}
