@@ -21,4 +21,6 @@ int8[16] actuator_saturation            # Indicates actuator saturation status.
 uint16 handled_motor_failure_mask       # Bitmask of failed motors that were removed from the allocation / effectiveness matrix. Not necessarily identical to the report from FailureDetector
 uint16 motor_stop_mask                  # Bitmaks of motors stopped by failure injection
 
+bool configuration_invalid              # True if the configured vehicle geometry cannot be allocated. Prevents arming.
+
 bool actuator_group_preflight_check_active   # True while an actuator group preflight check (VEHICLE_CMD_ACTUATOR_GROUP_TEST) is overriding the torque/thrust setpoint or collective-tilt

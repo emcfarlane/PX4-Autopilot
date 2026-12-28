@@ -171,6 +171,13 @@ public:
 	virtual bool getEffectivenessMatrix(Configuration &configuration, EffectivenessUpdateReason external_update) { return false;}
 
 	/**
+	 * Check the configured geometry
+	 *
+	 * @return false if the parameters describe a geometry that cannot be allocated, this prevents arming
+	 */
+	virtual bool configurationValid() const { return true; }
+
+	/**
 	 * Get the current flight phase
 	 *
 	 * @return Flight phase

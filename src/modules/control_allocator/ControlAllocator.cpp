@@ -685,6 +685,7 @@ ControlAllocator::publish_control_allocator_status(int matrix_index)
 	control_allocator_status_s control_allocator_status{};
 	control_allocator_status.timestamp = hrt_absolute_time();
 	control_allocator_status.actuator_group_preflight_check_active = _actuator_group_preflight_check.isActive();
+	control_allocator_status.configuration_invalid = !_actuator_effectiveness->configurationValid();
 
 	// TODO: disabled motors (?)
 

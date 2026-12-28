@@ -41,6 +41,7 @@ set(health_and_arming_checks_srcs
 	checks/baroCheck.cpp
 	checks/batteryCheck.cpp
 	checks/companionComputerCheck.cpp
+	checks/controlAllocatorCheck.cpp
 	checks/cpuResourceCheck.cpp
 	checks/distanceSensorChecks.cpp
 	checks/opticalFlowCheck.cpp
@@ -100,5 +101,6 @@ px4_add_functional_gtest(SRC batteryChecksTest.cpp LINKLIBS health_and_arming_ch
 px4_add_functional_gtest(SRC rallyPointRouteCheckTest.cpp LINKLIBS health_and_arming_checks mode_util)
 px4_add_functional_gtest(SRC geofenceCheckTest.cpp LINKLIBS health_and_arming_checks mode_util)
 px4_add_functional_gtest(SRC rallyPointCheckTest.cpp LINKLIBS health_and_arming_checks mode_util)
+px4_add_functional_gtest(SRC controlAllocatorChecksTest.cpp LINKLIBS health_and_arming_checks mode_util)
 
 px4_add_functional_gtest(SRC trafficAvoidanceCheckTest.cpp LINKLIBS health_and_arming_checks mode_util)

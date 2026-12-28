@@ -45,6 +45,7 @@
 #include "checks/armPermissionCheck.hpp"
 #include "checks/baroCheck.hpp"
 #include "checks/companionComputerCheck.hpp"
+#include "checks/controlAllocatorCheck.hpp"
 #include "checks/cpuResourceCheck.hpp"
 #if CONFIG_NAVIGATOR_ADSB
 #include "checks/daaCheck.hpp"
@@ -140,6 +141,7 @@ private:
 	ArmPermissionChecks _arm_permission_checks;
 	BaroChecks _baro_checks;
 	CompanionComputerChecks _companion_computer_checks;
+	ControlAllocatorChecks _control_allocator_checks;
 	CpuResourceChecks _cpu_resource_checks;
 #if CONFIG_NAVIGATOR_ADSB
 	DaaChecks _daa_checks;
@@ -187,6 +189,7 @@ private:
 		&_arm_permission_checks,
 		&_baro_checks,
 		&_companion_computer_checks,
+		&_control_allocator_checks,
 		&_cpu_resource_checks,
 #if CONFIG_NAVIGATOR_ADSB
 		&_daa_checks,
