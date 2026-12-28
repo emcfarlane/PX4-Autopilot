@@ -58,6 +58,7 @@ ActuatorEffectivenessHelicopterCoaxialDual::ActuatorEffectivenessHelicopterCoaxi
 		_param_handles.pitch_curve[i] = param_find(buffer);
 	}
 
+	_param_handles.max_yaw = param_find("CA_HELI_YAW_MAX");
 	_param_handles.linkage_a = param_find("CA_SP_IK_LA");
 	_param_handles.linkage_b = param_find("CA_SP_IK_LB");
 	_param_handles.linkage_c = param_find("CA_SP_IK_LC");
@@ -88,13 +89,18 @@ void ActuatorEffectivenessHelicopterCoaxialDual::updateParams()
 		param_get(_param_handles.pitch_curve[i], &_geometry.pitch_curve[i]);
 	}
 
+	param_get(_param_handles.max_yaw, &_geometry.max_yaw);
+	_geometry.max_yaw = math::constrain(_geometry.max_yaw, 0.f, 1.f);
+
 	SwashPlateKinematics::Geometry linkage{};
 	param_get(_param_handles.linkage_a, &linkage.a);
 	param_get(_param_handles.linkage_b, &linkage.b);
 	param_get(_param_handles.linkage_c, &linkage.c);
 	param_get(_param_handles.linkage_d, &linkage.d);
 
-	if (!_kinematics.setGeometry(linkage)) {
+	_linkage_valid = _kinematics.setGeometry(linkage);
+
+	if (!_linkage_valid) {
 		PX4_ERR("invalid swash plate linkage CA_SP_IK_L*");
 	}
 
@@ -141,21 +147,40 @@ void ActuatorEffectivenessHelicopterCoaxialDual::updateSetpoint(const matrix::Ve
 	const float throttle = math::interpolateN(-control_sp(ControlAxis::THRUST_Z), _geometry.throttle_curve)
 			       * throttleSpoolupProgress();
 	const float collective_pitch = math::interpolateN(-control_sp(ControlAxis::THRUST_Z), _geometry.pitch_curve);
-	const float yaw = control_sp(ControlAxis::YAW);
+
+	// Limit yaw such that it never slows a rotor down to where it loses its lift and cyclic authority
+	const float max_yaw = _geometry.max_yaw * throttle;
+	const float yaw = math::constrain(control_sp(ControlAxis::YAW), -max_yaw, max_yaw);
 
 	// actuator mapping
+	// Positive yaw turns the body clockwise, which is the reaction torque of the counter-clockwise rotor
 	actuator_sp(0) = throttle - yaw; // Clockwise
 	actuator_sp(1) = throttle + yaw; // Counter-clockwise
 
 	// Saturation check for yaw
-	if ((actuator_sp(0) < actuator_min(0)) || (actuator_sp(1) > actuator_max(1))) {
+	if ((control_sp(ControlAxis::YAW) > max_yaw) || (actuator_sp(1) > actuator_max(1))) {
 		setSaturationFlag(1.f, _saturation_flags.yaw_pos, _saturation_flags.yaw_neg);
 
-	} else if ((actuator_sp(0) > actuator_max(0)) || (actuator_sp(1) < actuator_min(1))) {
+	} else if ((control_sp(ControlAxis::YAW) < -max_yaw) || (actuator_sp(0) > actuator_max(0))) {
 		setSaturationFlag(1.f, _saturation_flags.yaw_neg, _saturation_flags.yaw_pos);
 	}
 
+	if (!_kinematics.hasGeometry()) {
+		// The swash plates cannot be controlled, NAN stops the motors
+		actuator_sp(0) = NAN;
+		actuator_sp(1) = NAN;
+	}
+
 	const float height = collective_pitch * _geometry.max_height;
+
+	// Limit the swash plate tilt. The length of the vector is the tilt as a fraction of the maximum, no matter the direction.
+	Vector2f cyclic(control_sp(ControlAxis::ROLL), control_sp(ControlAxis::PITCH));
+
+	if (cyclic.longerThan(1.f)) {
+		cyclic.normalize();
+		setSaturationFlag(cyclic(0), _saturation_flags.roll_pos, _saturation_flags.roll_neg);
+		setSaturationFlag(cyclic(1), _saturation_flags.pitch_pos, _saturation_flags.pitch_neg);
+	}
 
 	for (int plate = 0; plate < NUM_SWASH_PLATES; ++plate) {
 		for (int i = 0; i < NUM_SWASH_PLATE_SERVOS; ++i) {
@@ -165,14 +190,14 @@ void ActuatorEffectivenessHelicopterCoaxialDual::updateSetpoint(const matrix::Ve
 			// Swash plate tilt seen in the plane of this servo's linkage
 			const float roll_coeff = sinf(servo.angle);
 			const float pitch_coeff = cosf(servo.angle);
-			const float tilt = (control_sp(ControlAxis::PITCH) * pitch_coeff - control_sp(ControlAxis::ROLL) * roll_coeff)
-					   * _geometry.max_tilt;
+			const float tilt = (cyclic(1) * pitch_coeff - cyclic(0) * roll_coeff) * _geometry.max_tilt;
 
 			float servo_angle;
 			const bool reachable = _kinematics.servoAngle(tilt, height, servo_angle);
 			actuator_sp(actuator_idx) = servo_angle / _geometry.max_servo_angle + servo.trim;
 
 			// Saturation check for roll & pitch
+			// At the lower limit more roll or less pitch pushes a servo with positive coefficients further down
 			if (actuator_sp(actuator_idx) < actuator_min(actuator_idx) || (!reachable && servo_angle < 0.f)) {
 				setSaturationFlag(roll_coeff, _saturation_flags.roll_pos, _saturation_flags.roll_neg);
 				setSaturationFlag(pitch_coeff, _saturation_flags.pitch_neg, _saturation_flags.pitch_pos);
@@ -194,10 +219,15 @@ float ActuatorEffectivenessHelicopterCoaxialDual::throttleSpoolupProgress()
 		_armed_time = vehicle_status.armed_time;
 	}
 
+	if (!_armed) {
+		// The outputs and the slew rate limit start from the last disarmed setpoint when arming
+		return 0.f;
+	}
+
 	const float time_since_arming = (hrt_absolute_time() - _armed_time) / 1e6f;
 	const float spoolup_progress = time_since_arming / _geometry.spoolup_time;
 
-	if (_armed && spoolup_progress < 1.f) {
+	if (spoolup_progress < 1.f) {
 		return spoolup_progress;
 	}
 

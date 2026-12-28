@@ -73,6 +73,7 @@ TEST_F(SwashPlateKinematicsTest, InvalidGeometry)
 	float servo_angle = NAN;
 
 	// Geometry never set
+	EXPECT_FALSE(kinematics.hasGeometry());
 	EXPECT_FALSE(kinematics.servoAngle(0.f, 0.f, servo_angle));
 	EXPECT_FLOAT_EQ(servo_angle, 0.f);
 	servo_angle = NAN;
@@ -85,9 +86,12 @@ TEST_F(SwashPlateKinematicsTest, InvalidGeometry)
 	// Push rod too short to span the horizontal distance from hinge to ball joint: 20 + 16 - 30 = 6
 	EXPECT_FALSE(kinematics.setGeometry({20.f, 30.f, 16.f, 5.f}));
 
+	EXPECT_FALSE(kinematics.hasGeometry());
+
 	// A rejected geometry does not replace a valid one
 	EXPECT_TRUE(kinematics.setGeometry(GEOMETRY));
 	EXPECT_FALSE(kinematics.setGeometry({20.f, 30.f, 16.f, 5.f}));
+	EXPECT_TRUE(kinematics.hasGeometry());
 	EXPECT_TRUE(kinematics.servoAngle(0.f, 0.f, servo_angle));
 	EXPECT_NEAR(servo_angle, 0.f, 1e-5f);
 }

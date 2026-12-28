@@ -36,6 +36,7 @@
 
 #include <lib/mathlib/mathlib.h>
 #include <px4_platform_common/defines.h>
+#include <uORB/Publication.hpp>
 
 using namespace matrix;
 
@@ -55,6 +56,7 @@ public:
 		setIndexed("CA_SV_CS%u_TRIM", {0.f, 0.f, 0.f, 0.f, 0.f, 0.f});
 		setIndexed("CA_HELI_THR_C%u", {.5f, .5f, .5f, .5f, .5f});
 		setIndexed("CA_HELI_PITCH_C%u", {0.f, .25f, .5f, .75f, 1.f});
+		set("CA_HELI_YAW_MAX", .6f);
 		set("CA_SP_IK_LA", 20.f);
 		set("CA_SP_IK_LB", 30.f);
 		set("CA_SP_IK_LC", 16.f);
@@ -62,11 +64,23 @@ public:
 		set("CA_SP_IK_HMAX", 6.f);
 		set("CA_SP_IK_TMAX", 10.f);
 		set("CA_SP_IK_SMAX", 60.f);
+		set("COM_SPOOLUP_TIME", 0.f);
 
 		_kinematics.setGeometry({20.f, 30.f, 16.f, 33.f});
 		_actuator_min.setAll(-1.f);
 		_actuator_min(0) = _actuator_min(1) = 0.f;
 		_actuator_max.setAll(1.f);
+
+		publishArmed(true);
+	}
+
+	void publishArmed(bool armed, float time_since_arming = 0.f)
+	{
+		vehicle_status_s vehicle_status{};
+		vehicle_status.timestamp = hrt_absolute_time();
+		vehicle_status.arming_state = armed ? vehicle_status_s::ARMING_STATE_ARMED : vehicle_status_s::ARMING_STATE_DISARMED;
+		vehicle_status.armed_time = armed ? vehicle_status.timestamp - (hrt_abstime)(time_since_arming * 1e6f) : 0;
+		_vehicle_status_pub.publish(vehicle_status);
 	}
 
 	static void set(const char *name, float value)
@@ -92,6 +106,12 @@ public:
 			control_allocator_status_s *status = nullptr)
 	{
 		ActuatorEffectivenessHelicopterCoaxialDual helicopter(nullptr);
+		return allocate(helicopter, roll, pitch, yaw, thrust, status);
+	}
+
+	ActuatorEffectiveness::ActuatorVector allocate(ActuatorEffectivenessHelicopterCoaxialDual &helicopter, float roll,
+			float pitch, float yaw, float thrust, control_allocator_status_s *status = nullptr)
+	{
 		ActuatorEffectiveness::Configuration configuration{};
 		helicopter.getEffectivenessMatrix(configuration, EffectivenessUpdateReason::CONFIGURATION_UPDATE);
 
@@ -121,6 +141,7 @@ public:
 	SwashPlateKinematics _kinematics;
 	ActuatorEffectiveness::ActuatorVector _actuator_min{};
 	ActuatorEffectiveness::ActuatorVector _actuator_max{};
+	uORB::Publication<vehicle_status_s> _vehicle_status_pub{ORB_ID(vehicle_status)};
 };
 
 TEST_F(ActuatorEffectivenessHelicopterCoaxialDualTest, Actuators)
@@ -192,6 +213,55 @@ TEST_F(ActuatorEffectivenessHelicopterCoaxialDualTest, Roll)
 	}
 }
 
+TEST_F(ActuatorEffectivenessHelicopterCoaxialDualTest, CyclicIsLimitedToMaxTilt)
+{
+	control_allocator_status_s status{};
+
+	// Combined roll and pitch commands from inside to far outside of the limit, in all directions
+	for (int direction_deg = 0; direction_deg < 360; direction_deg += 15) {
+		const float direction = math::radians((float)direction_deg);
+
+		for (const float length : {.5f, .99f, 1.01f, 1.5f, 5.f}) {
+			const ActuatorEffectiveness::ActuatorVector actuator_sp =
+				allocate(length * sinf(direction), length * cosf(direction), 0.f, .5f, &status);
+
+			for (int i = 0; i < NUM_SERVOS; i++) {
+				// The limit shortens the command but keeps its direction, CA_SP_IK_TMAX is 10 degrees
+				const float servo_position = math::radians(120.f * (i % 3));
+				const float tilt_deg = 10.f * math::min(length, 1.f) * cosf(servo_position + direction);
+				EXPECT_NEAR(actuator_sp(FIRST_SERVO + i), servoOutput(tilt_deg, 3.f), 1e-5f)
+						<< "servo " << i << " direction " << direction_deg << " length " << length;
+			}
+
+			if (length < 1.f) {
+				EXPECT_FLOAT_EQ(status.unallocated_torque[0], 0.f) << "direction " << direction_deg << " length " << length;
+				EXPECT_FLOAT_EQ(status.unallocated_torque[1], 0.f) << "direction " << direction_deg << " length " << length;
+
+			} else if (direction_deg % 90 != 0) {
+				// Reported for both axes in the direction of the command
+				EXPECT_FLOAT_EQ(status.unallocated_torque[0], math::signNoZero(sinf(direction)))
+						<< "direction " << direction_deg << " length " << length;
+				EXPECT_FLOAT_EQ(status.unallocated_torque[1], math::signNoZero(cosf(direction)))
+						<< "direction " << direction_deg << " length " << length;
+			}
+		}
+	}
+
+	// Full deflection of one axis is within the limit
+	allocate(1.f, 0.f, 0.f, .5f, &status);
+	EXPECT_FLOAT_EQ(status.unallocated_torque[0], 0.f);
+	allocate(0.f, -1.f, 0.f, .5f, &status);
+	EXPECT_FLOAT_EQ(status.unallocated_torque[1], 0.f);
+
+	// An axis without a command is not saturated
+	allocate(-2.f, 0.f, 0.f, .5f, &status);
+	EXPECT_FLOAT_EQ(status.unallocated_torque[0], -1.f);
+	EXPECT_FLOAT_EQ(status.unallocated_torque[1], 0.f);
+	allocate(0.f, 2.f, 0.f, .5f, &status);
+	EXPECT_FLOAT_EQ(status.unallocated_torque[0], 0.f);
+	EXPECT_FLOAT_EQ(status.unallocated_torque[1], 1.f);
+}
+
 TEST_F(ActuatorEffectivenessHelicopterCoaxialDualTest, SwashPlatesHaveIndependentServoAngles)
 {
 	// Second swash plate rotated by 180 degrees
@@ -225,6 +295,87 @@ TEST_F(ActuatorEffectivenessHelicopterCoaxialDualTest, YawIsDifferentialThrottle
 	EXPECT_FLOAT_EQ(status.unallocated_torque[2], 1.f);
 	allocate(0.f, 0.f, -.8f, .5f, &status);
 	EXPECT_FLOAT_EQ(status.unallocated_torque[2], -1.f);
+}
+
+TEST_F(ActuatorEffectivenessHelicopterCoaxialDualTest, YawNeverStopsARotor)
+{
+	set("CA_HELI_YAW_MAX", .4f);
+	control_allocator_status_s status{};
+
+	// The slower rotor keeps 60% of the throttle no matter how much yaw is commanded
+	for (const float yaw : {.25f, .5f, 1.f, 5.f}) {
+		ActuatorEffectiveness::ActuatorVector actuator_sp = allocate(0.f, 0.f, yaw, .5f, &status);
+		EXPECT_FLOAT_EQ(actuator_sp(0), .3f) << "yaw " << yaw;
+		EXPECT_FLOAT_EQ(actuator_sp(1), .7f) << "yaw " << yaw;
+		EXPECT_FLOAT_EQ(status.unallocated_torque[2], 1.f) << "yaw " << yaw;
+
+		actuator_sp = allocate(0.f, 0.f, -yaw, .5f, &status);
+		EXPECT_FLOAT_EQ(actuator_sp(0), .7f) << "yaw " << -yaw;
+		EXPECT_FLOAT_EQ(actuator_sp(1), .3f) << "yaw " << -yaw;
+		EXPECT_FLOAT_EQ(status.unallocated_torque[2], -1.f) << "yaw " << -yaw;
+	}
+
+	allocate(0.f, 0.f, .15f, .5f, &status);
+	EXPECT_FLOAT_EQ(status.unallocated_torque[2], 0.f);
+
+	// The faster rotor saturates first if there is not enough headroom to full throttle
+	setIndexed("CA_HELI_THR_C%u", {.9f, .9f, .9f, .9f, .9f});
+	allocate(0.f, 0.f, .2f, .5f, &status);
+	EXPECT_FLOAT_EQ(status.unallocated_torque[2], 1.f);
+	allocate(0.f, 0.f, -.2f, .5f, &status);
+	EXPECT_FLOAT_EQ(status.unallocated_torque[2], -1.f);
+
+	// Even a limit outside of the parameter range does not reverse a rotor
+	set("CA_HELI_YAW_MAX", 2.f);
+	EXPECT_FLOAT_EQ(allocate(0.f, 0.f, 5.f, .5f)(0), 0.f);
+}
+
+TEST_F(ActuatorEffectivenessHelicopterCoaxialDualTest, SpoolupRampsThrottleAndYaw)
+{
+	// Long enough for the duration of the test itself to not matter
+	set("COM_SPOOLUP_TIME", 20.f);
+	ActuatorEffectivenessHelicopterCoaxialDual helicopter(nullptr);
+
+	// Every arming has its own ramp
+	for (const float time_since_arming : {0.f, 5.f, 15.f, 25.f, 0.f}) {
+		publishArmed(false);
+		allocate(helicopter, 0.f, 0.f, 0.f, .5f);
+		publishArmed(true, time_since_arming);
+
+		const float throttle = .5f * math::min(time_since_arming / 20.f, 1.f);
+
+		for (const float yaw : {-1.f, 0.f, 1.f}) {
+			// More yaw than CA_HELI_YAW_MAX of .6
+			const ActuatorEffectiveness::ActuatorVector actuator_sp = allocate(helicopter, 0.f, 0.f, yaw, .5f);
+			EXPECT_NEAR(actuator_sp(0), throttle * (1.f - .6f * yaw), .01f) << "time " << time_since_arming << " yaw " << yaw;
+			EXPECT_NEAR(actuator_sp(1), throttle * (1.f + .6f * yaw), .01f) << "time " << time_since_arming << " yaw " << yaw;
+		}
+	}
+}
+
+TEST_F(ActuatorEffectivenessHelicopterCoaxialDualTest, MotorsAreZeroWhileDisarmed)
+{
+	ActuatorEffectivenessHelicopterCoaxialDual helicopter(nullptr);
+	const ActuatorEffectiveness::ActuatorVector armed = allocate(helicopter, .5f, .5f, .1f, .5f);
+	EXPECT_FLOAT_EQ(armed(0), .4f);
+	EXPECT_FLOAT_EQ(armed(1), .6f);
+
+	// The outputs use the last setpoint from before arming until the first one after it
+	publishArmed(false);
+
+	for (const float yaw : {-1.f, 0.f, 1.f}) {
+		const ActuatorEffectiveness::ActuatorVector disarmed = allocate(helicopter, .5f, .5f, yaw, .5f);
+		EXPECT_FLOAT_EQ(disarmed(0), 0.f) << "yaw " << yaw;
+		EXPECT_FLOAT_EQ(disarmed(1), 0.f) << "yaw " << yaw;
+
+		// The servos still move to be able to check them before arming
+		for (int i = 0; i < NUM_SERVOS; i++) {
+			EXPECT_FLOAT_EQ(disarmed(FIRST_SERVO + i), armed(FIRST_SERVO + i)) << "servo " << i;
+		}
+	}
+
+	publishArmed(true);
+	EXPECT_TRUE(allocate(helicopter, .5f, .5f, .1f, .5f) == armed);
 }
 
 TEST_F(ActuatorEffectivenessHelicopterCoaxialDualTest, ThrottleCurve)
@@ -280,12 +431,42 @@ TEST_F(ActuatorEffectivenessHelicopterCoaxialDualTest, OutOfReachIsSaturationNot
 	}
 }
 
-TEST_F(ActuatorEffectivenessHelicopterCoaxialDualTest, InvalidLinkageCentersServos)
+TEST_F(ActuatorEffectivenessHelicopterCoaxialDualTest, InvalidLinkageStopsMotors)
 {
 	set("CA_SP_IK_LD", 5.f); // push rod too short
-	const ActuatorEffectiveness::ActuatorVector actuator_sp = allocate(.5f, .5f, 0.f, .5f);
+	ActuatorEffectivenessHelicopterCoaxialDual helicopter(nullptr);
+	EXPECT_FALSE(helicopter.configurationValid());
+
+	const ActuatorEffectiveness::ActuatorVector actuator_sp = allocate(helicopter, .5f, .5f, .1f, .5f);
+	EXPECT_TRUE(std::isnan(actuator_sp(0)));
+	EXPECT_TRUE(std::isnan(actuator_sp(1)));
 
 	for (int i = 0; i < NUM_SERVOS; i++) {
 		EXPECT_FLOAT_EQ(actuator_sp(FIRST_SERVO + i), 0.f) << "servo " << i;
 	}
+}
+
+TEST_F(ActuatorEffectivenessHelicopterCoaxialDualTest, InvalidLinkageAtRuntimeKeepsTheLastValidOne)
+{
+	class Parent : public ModuleParams
+	{
+	public:
+		Parent() : ModuleParams(nullptr) {}
+		using ModuleParams::updateParams;
+	} parent;
+
+	ActuatorEffectivenessHelicopterCoaxialDual helicopter(&parent);
+	EXPECT_TRUE(helicopter.configurationValid());
+	const ActuatorEffectiveness::ActuatorVector reference = allocate(helicopter, .5f, .5f, .1f, .5f);
+
+	// Reported to prevent arming but a vehicle in the air can still be controlled
+	set("CA_SP_IK_LD", 5.f);
+	parent.updateParams();
+	EXPECT_FALSE(helicopter.configurationValid());
+	EXPECT_TRUE(allocate(helicopter, .5f, .5f, .1f, .5f) == reference);
+
+	set("CA_SP_IK_LD", 33.f);
+	parent.updateParams();
+	EXPECT_TRUE(helicopter.configurationValid());
+	EXPECT_TRUE(allocate(helicopter, .5f, .5f, .1f, .5f) == reference);
 }

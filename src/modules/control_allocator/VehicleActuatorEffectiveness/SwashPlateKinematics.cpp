@@ -56,8 +56,7 @@ bool SwashPlateKinematics::setGeometry(const Geometry &geometry)
 
 bool SwashPlateKinematics::servoAngle(float tilt, float height, float &servo_angle) const
 {
-	if (!(_neutral_height > 0.f)) {
-		// No valid geometry set
+	if (!hasGeometry()) {
 		servo_angle = 0.f;
 		return false;
 	}

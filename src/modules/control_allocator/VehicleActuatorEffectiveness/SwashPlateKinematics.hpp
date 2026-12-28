@@ -49,6 +49,11 @@
  *     O------ a ------S---c---E  -> x O  origin on the mast axis at the height of the servo shaft
  *
  * Neutral is defined as the swash plate being level with the servo horn horizontal.
+ *
+ * Assumptions:
+ * - The servo horn points away from the mast.
+ * - The ball joint stays in the plane of its leg. The small sideways motion from tilting the swash plate
+ *   around another axis is neglected.
  */
 
 #pragma once
@@ -65,9 +70,13 @@ public:
 	};
 
 	/**
-	 * @return false if the linkage cannot be assembled with a horizontal servo horn, the geometry is then not used
+	 * @return false if the linkage cannot be assembled with a horizontal servo horn. The previous geometry then
+	 *         stays in use. If there is none servoAngle() always returns 0 and not reachable.
 	 */
 	bool setGeometry(const Geometry &geometry);
+
+	/** @return true if a valid geometry was set, without one servoAngle() cannot position the swash plate */
+	bool hasGeometry() const { return _neutral_height > 0.f; }
 
 	/** Height of the level swash plate above the servo shaft when the servo horn is horizontal */
 	float neutralHeight() const { return _neutral_height; }

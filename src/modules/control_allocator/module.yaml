@@ -571,6 +571,9 @@ parameters:
         CA_SP_IK_TMAX:
             description:
                 short: Swash plate tilt at full cyclic pitch
+                long: |
+                  Combined roll and pitch commands are limited such that the swash plate never tilts further
+                  in any direction.
             type: float
             decimal: 1
             increment: 0.1
@@ -686,6 +689,19 @@ parameters:
               which is mostly the case when the main rotor turns counter-clockwise.
           type: boolean
           default: 0
+        CA_HELI_YAW_MAX:
+          description:
+            short: Maximum motor output change for yaw
+            long: >-
+              Fraction of the throttle by which yaw can slow down one rotor and speed up the other.
+              A slower rotor has less lift and cyclic authority.
+              Only used by the coaxial helicopter with two swash plates.
+          type: float
+          decimal: 2
+          increment: 0.05
+          min: 0
+          max: 0.9
+          default: 0.4
         CA_HELI_RPM_SP:
           description:
             short: Setpoint for main rotor rpm
@@ -1497,5 +1513,7 @@ mixer:
                         name: CA_SP_IK_TMAX
                       - label: 'Servo horn rotation at full output'
                         name: CA_SP_IK_SMAX
+                      - label: 'Maximum motor output change for yaw'
+                        name: CA_HELI_YAW_MAX
                       - label: 'Throttle spoolup time'
                         name: COM_SPOOLUP_TIME
