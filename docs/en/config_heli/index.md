@@ -91,6 +91,37 @@ To setup and configure a helicopter:
    Instead start off with a too low value.
    The default is slightly negative for that reason and should be a good starting point.
 
+## Coaxial Helicopter Outputs (Dual Swash Plate)
+
+The _Generic Coaxial Helicopter (dual swash plate)_ airframe does not assign any outputs, because the suitable outputs depend on the flight controller.
+Remove the rotor blades, then assign these functions in [Actuator Outputs](../config/actuators.md#actuator-outputs).
+Rotation directions are as seen from above.
+
+| Function     | Connected to                                                                             |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| Motor 1      | ESC of the clockwise rotor                                                               |
+| Motor 2      | ESC of the counter-clockwise rotor                                                       |
+| Servo 1 to 3 | Swash plate of the clockwise rotor, at the angles `CA_SP0_ANG0` to `CA_SP0_ANG2`         |
+| Servo 4 to 6 | Swash plate of the counter-clockwise rotor, at the angles `CA_SP1_ANG0` to `CA_SP1_ANG2` |
+
+All PWM outputs of a timer group use the same protocol and rate, so motors and servos must be in different groups.
+DShot motors also need a group that supports DShot.
+
+For example, this assignment uses DShot600 ESCs and 333 Hz servos on a Pixhawk 6X:
+
+| Outputs     | Functions    | Timer Group Setting  |
+| ----------- | ------------ | -------------------- |
+| AUX 1 to 4  | Servo 1 to 4 | `PWM_AUX_TIM0` = 333 |
+| AUX 5 and 6 | Motor 1 to 2 | `PWM_AUX_TIM1` = -3  |
+| AUX 7 and 8 | Servo 5 to 6 | `PWM_AUX_TIM2` = 333 |
+
+The servo positions are calculated from the linkage geometry, which requires equal servo travel on both sides of the centre:
+
+- Set the minimum and maximum of each servo output at the same distance from the centre pulse width, and the disarmed value to the centre.
+  For servos with a 1520 µs centre this is, for example, 1020, 2020, and 1520.
+- Do not set `PWM_MAIN_CENTx` or `PWM_AUX_CENTx`.
+  Use the servo `Trim` setting in the geometry section instead.
+
 ## Tuning
 
 After completing the previous steps you are ready to arm with blades mounted.
