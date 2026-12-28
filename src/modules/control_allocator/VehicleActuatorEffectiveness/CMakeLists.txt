@@ -35,6 +35,16 @@ px4_add_library(VehicleActuatorEffectiveness
 	SwashPlateKinematics.hpp
 )
 
+if(CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING)
+	target_sources(VehicleActuatorEffectiveness
+		PRIVATE
+			ActuatorEffectivenessThrustVectoring.cpp
+			ActuatorEffectivenessThrustVectoring.hpp
+			RotorWakeEffectivenessScale.cpp
+			RotorWakeEffectivenessScale.hpp
+	)
+endif()
+
 target_compile_options(VehicleActuatorEffectiveness PRIVATE ${MAX_CUSTOM_OPT_LEVEL})
 target_include_directories(VehicleActuatorEffectiveness PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(VehicleActuatorEffectiveness
@@ -48,3 +58,7 @@ px4_add_functional_gtest(SRC ActuatorEffectivenessHelicopterTest.cpp LINKLIBS Ve
 px4_add_functional_gtest(SRC ActuatorEffectivenessHelicopterCoaxialDualTest.cpp LINKLIBS VehicleActuatorEffectiveness)
 px4_add_functional_gtest(SRC ActuatorEffectivenessRotorsTest.cpp LINKLIBS VehicleActuatorEffectiveness)
 px4_add_unit_gtest(SRC SwashPlateKinematicsTest.cpp LINKLIBS VehicleActuatorEffectiveness)
+
+if(CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING)
+	px4_add_functional_gtest(SRC RotorWakeEffectivenessScaleTest.cpp LINKLIBS VehicleActuatorEffectiveness)
+endif()

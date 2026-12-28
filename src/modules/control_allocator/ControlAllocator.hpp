@@ -55,6 +55,12 @@
 #include <ActuatorEffectivenessHelicopterCoaxialDual.hpp>
 #include <ActuatorEffectivenessSpacecraft.hpp>
 
+#include <px4_platform_common/px4_config.h>
+
+#ifdef CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING
+#include <ActuatorEffectivenessThrustVectoring.hpp>
+#endif // CONFIG_CONTROL_ALLOCATOR_THRUST_VECTORING
+
 #include "ActuatorGroupPreflightCheck.hpp"
 
 #include <ControlAllocation.hpp>
@@ -63,7 +69,6 @@
 
 #include <lib/matrix/matrix/math.hpp>
 #include <lib/perf/perf_counter.h>
-#include <px4_platform_common/px4_config.h>
 #include <px4_platform_common/module.h>
 #include <px4_platform_common/module_params.h>
 #include <px4_platform_common/px4_work_queue/ScheduledWorkItem.hpp>
@@ -181,7 +186,8 @@ private:
 		HELICOPTER_COAXIAL = 12,
 		ROVER_MECANUM = 13,
 		SPACECRAFT_2D = 14,
-		HELICOPTER_COAXIAL_DUAL = 16,
+		THRUST_VECTORING = 16,
+		HELICOPTER_COAXIAL_DUAL = 17,
 	};
 
 	enum class FailureMode {
@@ -256,9 +262,9 @@ private:
 		(ParamInt<px4::params::CA_AIRFRAME>) _param_ca_airframe,
 		(ParamInt<px4::params::CA_METHOD>) _param_ca_method,
 		(ParamInt<px4::params::CA_FAILURE_MODE>) _param_ca_failure_mode,
-		(ParamInt<px4::params::CA_R_REV>) _param_r_rev,
+		(ParamInt<px4::params::CA_R_REV>) _param_ca_r_rev,
 		(ParamFloat<px4::params::CA_REV_THR_FRAC>) _param_ca_rev_thr_frac,
-		(ParamFloat<px4::params::CA_ICE_PERIOD>) _param_ice_shedding_period
+		(ParamFloat<px4::params::CA_ICE_PERIOD>) _param_ca_ice_period
 	)
 
 };

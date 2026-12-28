@@ -26,7 +26,7 @@ param set-default MC_PITCHRATE_I 0
 param set-default MC_PITCHRATE_D 0
 param set-default MC_PITCHRATE_FF 0.1
 
-param set-default CA_AIRFRAME 16
+param set-default CA_AIRFRAME 17
 
 # Swash plate servos 120 degrees apart, the first one in front.
 # Add the phase lag of each rotor to all angles of its swash plate, it has the opposite sign for the two rotors.
